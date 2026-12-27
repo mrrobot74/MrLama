@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="author" content="mr.robotic@googlemail.com">
+  <title>MrLama - Web Audio VST Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Share+Tech+Mono&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    .font-brand {
+      font-family: 'Cinzel', serif;
+    }
+    .font-mono-tech {
+      font-family: 'Share Tech Mono', monospace;
+    }
+    .brushed-metal {
+      background: radial-gradient(circle at 50% 20%, #2a201c 0%, #151110 70%, #0d0a09 100%);
+      border: 2px solid #573d2a;
+      box-shadow: inset 0 1px 1px rgba(255, 200, 120, 0.2), 0 20px 40px rgba(0,0,0,0.85);
+    }
+    .vst-bevel {
+      box-shadow: inset 2px 2px 4px rgba(0,0,0,0.6), inset -1px -1px 2px rgba(255,180,100,0.15);
+    }
+    .knob-track {
+      background: conic-gradient(
+        from 225deg,
+        #f59e0b 0deg,
+        #ef4444 calc(var(--knob-pct, 0.5) * 270deg),
+        #292524 calc(var(--knob-pct, 0.5) * 270deg),
+        #292524 270deg,
+        transparent 270deg
+      );
+    }
+    .knob-cap {
+      background: radial-gradient(circle at 35% 30%, #44403c 0%, #1c1917 65%, #0c0a09 100%);
+      box-shadow: 0 4px 8px rgba(0,0,0,0.85), inset 0 1px 1px rgba(255,200,120,0.2);
+    }
+    .rotary-knob:focus-visible .knob-cap {
+      outline: 2px solid #f59e0b;
+      outline-offset: 2px;
+    }
+    .key-white {
+      background: linear-gradient(to bottom, #f5f5f4 0%, #e7e5e4 80%, #d6d3d1 100%);
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.4), inset 0 -3px 0 #a8a29e;
+    }
+    .key-white.active {
+      background: linear-gradient(to bottom, #fde68a 0%, #f59e0b 100%);
+      box-shadow: inset 0 3px 5px rgba(0,0,0,0.4);
+      transform: translateY(2px);
+    }
+    .key-black {
+      background: linear-gradient(to bottom, #292524 0%, #1c1917 80%, #0c0a09 100%);
+      box-shadow: 0 4px 6px rgba(0,0,0,0.6), inset 0 -2px 0 #44403c;
+    }
+    .key-black.active {
+      background: linear-gradient(to bottom, #b45309 0%, #78350f 100%);
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.6);
+      transform: translateY(2px);
+    }
+  </style>
+</head>
+<body class="bg-stone-950 text-stone-200 min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+  <main class="w-full max-w-4xl brushed-metal rounded-2xl p-4 sm:p-6 shadow-2xl relative border-amber-900/60 overflow-hidden">
+    
+    <!-- Top Header / Bar -->
+    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-900/50 pb-3 mb-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-amber-600/20 border border-amber-500/40 flex items-center justify-center text-amber-500 font-bold text-xl shadow-inner">
+          ॐ
+        </div>
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-brand font-bold tracking-wider text-amber-400 drop-shadow">
+            MrLama <span class="text-xs px-2 py-0.5 ml-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">64-BIT PRO</span>
+          </h1>
+          <p class="text-xs text-amber-200/60 font-mono-tech tracking-wide">TIBETAN GLOTTAL MONK SYNTHESIZER</p>
+        </div>
+      </div>
+
+      <!-- Presets and MIDI Status -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <label class="text-amber-300/80 font-mono-tech uppercase">Preset:</label>
+        <select id="presetSelect" class="bg-stone-900 border border-amber-800/80 text-amber-200 rounded px-2.5 py-1 outline-none hover:border-amber-500 transition">
+          <option value="classic">Original MrLama 2002</option>
+          <option value="deepThroat">Deep Tantric Throat</option>
+          <option value="ethereal">Ethereal Echo Temple</option>
+          <option value="psyMonk">Psychedelic Trance Monk</option>
+          <option value="nasalLead">Nasal Acid Monk</option>
+        </select>
+        
+        <button id="midiBtn" class="bg-stone-900 hover:bg-stone-800 text-amber-400 border border-amber-700/60 rounded px-2.5 py-1 flex items-center gap-1.5 transition">
+          <span id="midiLed" class="w-2 h-2 rounded-full bg-stone-600"></span>
+          <span>Web MIDI</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 mb-4">
+      
+      <!-- Monk 3D/2D Canvas Display -->
+      <div class="md:col-span-7 bg-stone-900/90 rounded-xl p-3 border border-amber-900/50 flex flex-col vst-bevel relative group">
+        <div class="flex justify-between items-center mb-1 text-[11px] font-mono-tech text-amber-400/80">
+          <span>CHARACTER: TIBETAN CHANT MASTER</span>
+          <span id="vowelDisplay">FORMANT: [ U ] "OOH"</span>
+        </div>
+        
+        <div class="relative w-full h-56 sm:h-64 rounded-lg bg-gradient-to-b from-stone-950 via-stone-900 to-amber-950/40 overflow-hidden border border-stone-800 flex items-center justify-center">
+          <canvas id="monkCanvas" width="480" height="260" class="w-full h-full block"></canvas>
+          <div id="unmuteOverlay" class="absolute inset-0 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center p-4 cursor-pointer z-10 transition">
+            <span class="text-4xl mb-2 animate-bounce">🙏</span>
+            <span class="font-brand text-amber-400 text-lg font-bold text-center">CLICK TO AWAKEN MRLAMA</span>
+            <span class="text-xs text-stone-400 text-center mt-1">Initializes High-Fidelity Audio Context</span>
+          </div>
+        </div>
+
+        <div class="flex justify-between items-center mt-2 px-1 text-[10px] text-stone-400 font-mono-tech">
+          <span>PORTAMENTO: <span id="valGlide">45ms</span></span>
+          <span>VIBRATO: <span id="valVib">5.5Hz / 25c</span></span>
+          <span class="text-amber-500" id="audioStateText">AUDIO: READY</span>
+        </div>
+      </div>
+
+      <!-- X/Y Pad: Formant Vowel vs Delay Feedback -->
+      <div class="md:col-span-5 bg-stone-900/90 rounded-xl p-3 border border-amber-900/50 flex flex-col vst-bevel">
+        <div class="flex justify-between items-center mb-1 text-[11px] font-mono-tech text-amber-400/80">
+          <span>X/Y MRLAMA PAD</span>
+          <span id="xyReadout">X: 0.15 | Y: 0.40</span>
+        </div>
+
+        <div id="xyPad" class="relative flex-1 min-h-[180px] bg-stone-950 rounded-lg border border-amber-950 overflow-hidden cursor-crosshair touch-none select-none">
+          <!-- Grid crosslines -->
+          <div class="absolute inset-0 grid grid-cols-4 grid-rows-4 pointer-events-none opacity-20 border-stone-700">
+            <div class="border-r border-b border-dashed border-amber-400"></div>
+            <div class="border-r border-b border-dashed border-amber-400"></div>
+            <div class="border-r border-b border-dashed border-amber-400"></div>
+            <div class="border-b border-dashed border-amber-400"></div>
+            <div class="border-r border-b border-dashed border-amber-400"></div>
+            <div class="border-r border-b border-dashed border-amber-400"></div>
+            <div class="border-r border-b border-dashed border-amber-400"></div>
+            <div class="border-b border-dashed border-amber-400"></div>
+            <div class="border-r border-b border-dashed border-amber-400"></div>
+            <div class="border-r border-b border-dashed border-amber-400"></div>
+            <div class="border-r border-b border-dashed border-amber-400"></div>
+            <div class="border-b border-dashed border-amber-400"></div>
+          </div>
+
+          <!-- Vowel labels across X axis -->
+          <div class="absolute bottom-1 inset-x-2 flex justify-between text-[11px] font-bold font-mono-tech text-amber-500/70 pointer-events-none">
+            <span>[U] OOH</span>
+            <span>[O] OH</span>
+            <span>[A] AAH</span>
+            <span>[E] EH</span>
+            <span>[I] EEH</span>
+          </div>
+
+          <!-- Axis labels -->
+          <div class="absolute top-2 left-2 text-[9px] font-mono-tech text-stone-500 pointer-events-none">
+            ▲ HIGH DELAY / FEEDBACK
+          </div>
+          <div class="absolute bottom-5 left-2 text-[9px] font-mono-tech text-stone-500 pointer-events-none">
+            ▼ DRY / DIRECT VOICE
+          </div>
+
+          <!-- Crosshair Cursor -->
+          <div id="xyCursor" class="absolute w-6 h-6 -ml-3 -mt-3 rounded-full border-2 border-amber-400 bg-amber-500/30 pointer-events-none shadow-[0_0_12px_#f59e0b] flex items-center justify-center transition-transform duration-75">
+            <div class="w-1.5 h-1.5 rounded-full bg-amber-200"></div>
+          </div>
+        </div>
+
+        <p class="text-[10px] text-stone-400 text-center mt-2 font-mono-tech">
+          DRAG PAD: <span class="text-amber-300">X = Vowel Formant</span> | <span class="text-amber-300">Y = Delay Wet & Decay</span>
+        </p>
+      </div>
+
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mb-4 bg-stone-900/60 p-3 rounded-xl border border-amber-950 vst-bevel">
+      
+      <!-- Portamento Glide -->
+      <div class="flex flex-col items-center">
+        <label class="text-[10px] font-mono-tech text-amber-300 mb-1.5 tracking-wider">GLIDE</label>
+        <div id="knobGlide" class="rotary-knob knob-track w-14 h-14 rounded-full p-1 relative flex items-center justify-center cursor-ns-resize select-none touch-none"
+             data-min="0" data-max="250" data-step="1" data-value="45" data-default="45" role="slider" tabindex="0" aria-label="Glide" title="Drag up/down, scroll, or double-click to reset">
+          <div class="knob-cap w-full h-full rounded-full relative border border-stone-700/80">
+            <div class="knob-rotor absolute inset-0">
+              <div class="w-1 h-2.5 bg-amber-400 rounded-full mx-auto mt-1 shadow-[0_0_6px_#f59e0b]"></div>
+            </div>
+          </div>
+        </div>
+        <span id="textGlide" class="text-[10px] font-mono-tech text-stone-400 mt-1">45 ms</span>
+      </div>
+
+      <!-- Vibrato Rate -->
+      <div class="flex flex-col items-center">
+        <label class="text-[10px] font-mono-tech text-amber-300 mb-1.5 tracking-wider">VIB RATE</label>
+        <div id="knobVibRate" class="rotary-knob knob-track w-14 h-14 rounded-full p-1 relative flex items-center justify-center cursor-ns-resize select-none touch-none"
+             data-min="1" data-max="10" data-step="0.1" data-value="5.5" data-default="5.5" role="slider" tabindex="0" aria-label="Vibrato Rate" title="Drag up/down, scroll, or double-click to reset">
+          <div class="knob-cap w-full h-full rounded-full relative border border-stone-700/80">
+            <div class="knob-rotor absolute inset-0">
+              <div class="w-1 h-2.5 bg-amber-400 rounded-full mx-auto mt-1 shadow-[0_0_6px_#f59e0b]"></div>
+            </div>
+          </div>
+        </div>
+        <span id="textVibRate" class="text-[10px] font-mono-tech text-stone-400 mt-1">5.5 Hz</span>
+      </div>
+
+      <!-- Vibrato Depth -->
+      <div class="flex flex-col items-center">
+        <label class="text-[10px] font-mono-tech text-amber-300 mb-1.5 tracking-wider">VIB DEPTH</label>
+        <div id="knobVibDepth" class="rotary-knob knob-track w-14 h-14 rounded-full p-1 relative flex items-center justify-center cursor-ns-resize select-none touch-none"
+             data-min="0" data-max="80" data-step="1" data-value="25" data-default="25" role="slider" tabindex="0" aria-label="Vibrato Depth" title="Drag up/down, scroll, or double-click to reset">
+          <div class="knob-cap w-full h-full rounded-full relative border border-stone-700/80">
+            <div class="knob-rotor absolute inset-0">
+              <div class="w-1 h-2.5 bg-amber-400 rounded-full mx-auto mt-1 shadow-[0_0_6px_#f59e0b]"></div>
+            </div>
+          </div>
+        </div>
+        <span id="textVibDepth" class="text-[10px] font-mono-tech text-stone-400 mt-1">25 Cents</span>
+      </div>
+
+      <!-- Delay Time -->
+      <div class="flex flex-col items-center">
+        <label class="text-[10px] font-mono-tech text-amber-300 mb-1.5 tracking-wider">DELAY TIME</label>
+        <div id="knobDelayTime" class="rotary-knob knob-track w-14 h-14 rounded-full p-1 relative flex items-center justify-center cursor-ns-resize select-none touch-none"
+             data-min="50" data-max="800" data-step="1" data-value="340" data-default="340" role="slider" tabindex="0" aria-label="Delay Time" title="Drag up/down, scroll, or double-click to reset">
+          <div class="knob-cap w-full h-full rounded-full relative border border-stone-700/80">
+            <div class="knob-rotor absolute inset-0">
+              <div class="w-1 h-2.5 bg-amber-400 rounded-full mx-auto mt-1 shadow-[0_0_6px_#f59e0b]"></div>
+            </div>
+          </div>
+        </div>
+        <span id="textDelayTime" class="text-[10px] font-mono-tech text-stone-400 mt-1">340 ms</span>
+      </div>
+
+      <!-- Throat Sub Octave -->
+      <div class="flex flex-col items-center">
+        <label class="text-[10px] font-mono-tech text-amber-300 mb-1.5 tracking-wider">THROAT SUB</label>
+        <div id="knobSub" class="rotary-knob knob-track w-14 h-14 rounded-full p-1 relative flex items-center justify-center cursor-ns-resize select-none touch-none"
+             data-min="0" data-max="1" data-step="0.01" data-value="0.35" data-default="0.35" role="slider" tabindex="0" aria-label="Throat Sub" title="Drag up/down, scroll, or double-click to reset">
+          <div class="knob-cap w-full h-full rounded-full relative border border-stone-700/80">
+            <div class="knob-rotor absolute inset-0">
+              <div class="w-1 h-2.5 bg-amber-400 rounded-full mx-auto mt-1 shadow-[0_0_6px_#f59e0b]"></div>
+            </div>
+          </div>
+        </div>
+        <span id="textSub" class="text-[10px] font-mono-tech text-stone-400 mt-1">35%</span>
+      </div>
+
+      <!-- Master Volume -->
+      <div class="flex flex-col items-center">
+        <label class="text-[10px] font-mono-tech text-amber-300 mb-1.5 tracking-wider">MASTER VOL</label>
+        <div id="knobMaster" class="rotary-knob knob-track w-14 h-14 rounded-full p-1 relative flex items-center justify-center cursor-ns-resize select-none touch-none"
+             data-min="0" data-max="1" data-step="0.01" data-value="0.8" data-default="0.8" role="slider" tabindex="0" aria-label="Master Volume" title="Drag up/down, scroll, or double-click to reset">
+          <div class="knob-cap w-full h-full rounded-full relative border border-stone-700/80">
+            <div class="knob-rotor absolute inset-0">
+              <div class="w-1 h-2.5 bg-amber-400 rounded-full mx-auto mt-1 shadow-[0_0_6px_#f59e0b]"></div>
+            </div>
+          </div>
+        </div>
+        <span id="textMaster" class="text-[10px] font-mono-tech text-stone-400 mt-1">80%</span>
+      </div>
+
+    </div>
+
+    <div class="relative bg-stone-950 p-2 sm:p-3 rounded-xl border border-stone-800">
+      <div class="flex justify-between items-center mb-1 text-[11px] font-mono-tech text-amber-400/80">
+        <span>VIRTUAL KEYBOARD (PLAY WITH MOUSE, TOUCH OR KEYS: A W S E D F G Y/Z U I O P)</span>
+        <span id="currentNoteDisplay">NOTE: --</span>
+      </div>
+      
+      <div id="keyboard" class="relative flex h-28 sm:h-36 w-full select-none justify-center">
+        <!-- Generated keys will go here dynamically -->
+      </div>
+    </div>
+
+    <!-- Bottom Status Bar -->
+    <footer class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tech text-stone-500 border-t border-amber-950/60 pt-2">
+      <div>Audio-Nerdz Tribute • Pure WebAudio Formant Synthesis • Author: <a href="mailto:mr.robotic@googlemail.com" class="text-amber-400/80 hover:text-amber-300 underline transition">mr.robotic@googlemail.com</a></div>
+      <div class="text-amber-400/60">Tip: Click & Drag across keys for smooth Monk chants!</div>
+    </footer>
+  </main>
+
+  <script>
+    let audioCtx = null;
+    let isAudioStarted = false;
+
+    // Synth Nodes
+    let masterGain = null;
+    let oscPrimary = null;
+    let oscSub = null;
+    let voiceGain = null;
+    let subGain = null;
+    let vibratoLfo = null;
+    let vibratoGain = null;
+    
+    // Formant Filter Bank (3 parallel bandpass filters)
+    let formants = [null, null, null];
+    let formantGains = [null, null, null];
+    let voiceSumNode = null;
+
+    // Stereo Delay Nodes
+    let delayLeft = null;
+    let delayRight = null;
+    let delayFeedbackLeft = null;
+    let delayFeedbackRight = null;
+    let delayDampFilter = null;
+    let delayDryGain = null;
+    let delayWetGain = null;
+
+    // Voice & Morph State
+    let activeMidiNote = null;
+    const activeNotesStack = []; // Held notes stack for Last-Note Priority Legato
+    let currentFrequency = 130.81; // C3
+    let targetFrequency = 130.81;
+    let padX = 0.25; // Formant (0: U, 1: I)
+    let padY = 0.40; // Delay feedback / mix
+    let glideTimeMs = 45;
+    let vibratoRate = 5.5;
+    let vibratoDepthCents = 25;
+    let throatSubLevel = 0.35;
+    let masterVolumeLevel = 0.8;
+    let isNotePressed = false;
+
+    // Formant Table (Approximate F1, F2, F3 in Hz for Male Singing Voice)
+    // U (Ooh), O (Oh), A (Aah), E (Eh), I (Eeh)
+    const vowelTable = [
+      { name: '[U] OOH', f1: 300,  f2: 870,  f3: 2240, q1: 5.0, q2: 6.0, q3: 4.5 },
+      { name: '[O] OH',  f1: 500,  f2: 1000, f3: 2350, q1: 5.0, q2: 6.0, q3: 4.5 },
+      { name: '[A] AAH', f1: 750,  f2: 1250, f3: 2500, q1: 5.5, q2: 6.0, q3: 5.0 },
+      { name: '[E] EH',  f1: 530,  f2: 1840, f3: 2480, q1: 5.0, q2: 6.5, q3: 5.0 },
+      { name: '[I] EEH', f1: 270,  f2: 2290, f3: 3010, q1: 5.5, q2: 7.0, q3: 5.5 }
+    ];
+
+    function initAudio() {
+      if (isAudioStarted) return;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContextClass();
+
+      // Master output
+      masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(masterVolumeLevel, audioCtx.currentTime);
+      masterGain.connect(audioCtx.destination);
+
+      // Primary Glottal Pulse Oscillator (Sawtooth gives rich harmonics for vocal tract)
+      oscPrimary = audioCtx.createOscillator();
+      oscPrimary.type = 'sawtooth';
+      oscPrimary.frequency.setValueAtTime(currentFrequency, audioCtx.currentTime);
+
+      // Sub-octave oscillator for low throat vibration
+      oscSub = audioCtx.createOscillator();
+      oscSub.type = 'sawtooth';
+      oscSub.frequency.setValueAtTime(currentFrequency * 0.5, audioCtx.currentTime);
+
+      // Vibrato LFO
+      vibratoLfo = audioCtx.createOscillator();
+      vibratoLfo.frequency.setValueAtTime(vibratoRate, audioCtx.currentTime);
+      vibratoGain = audioCtx.createGain();
+      // Cent formula: freq * (2^(cents/1200) - 1)
+      const depthHz = currentFrequency * (Math.pow(2, vibratoDepthCents / 1200) - 1);
+      vibratoGain.gain.setValueAtTime(depthHz, audioCtx.currentTime);
+      vibratoLfo.connect(vibratoGain);
+      vibratoGain.connect(oscPrimary.frequency);
+      vibratoGain.connect(oscSub.frequency);
+
+      // Main Voice Envelope Gain
+      voiceGain = audioCtx.createGain();
+      voiceGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+
+      // Sub Gain
+      subGain = audioCtx.createGain();
+      subGain.gain.setValueAtTime(throatSubLevel, audioCtx.currentTime);
+
+      // Mix oscillators
+      oscPrimary.connect(voiceGain);
+      oscSub.connect(subGain);
+      subGain.connect(voiceGain);
+
+      // Summing node after formant filtering
+      voiceSumNode = audioCtx.createGain();
+      voiceSumNode.gain.setValueAtTime(1.0, audioCtx.currentTime);
+
+      // Create 3 parallel formant bandpass filters
+      for (let i = 0; i < 3; i++) {
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = 'bandpass';
+        
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(i === 0 ? 1.0 : (i === 1 ? 0.6 : 0.3), audioCtx.currentTime);
+
+        voiceGain.connect(bp);
+        bp.connect(g);
+        g.connect(voiceSumNode);
+
+        formants[i] = bp;
+        formantGains[i] = g;
+      }
+
+      // Delay Section: Ping Pong / Stereo Feedback Delay
+      delayLeft = audioCtx.createDelay(2.0);
+      delayRight = audioCtx.createDelay(2.0);
+      delayFeedbackLeft = audioCtx.createGain();
+      delayFeedbackRight = audioCtx.createGain();
+      delayDampFilter = audioCtx.createBiquadFilter();
+      delayDampFilter.type = 'lowpass';
+      delayDampFilter.frequency.setValueAtTime(3200, audioCtx.currentTime);
+
+      delayDryGain = audioCtx.createGain();
+      delayWetGain = audioCtx.createGain();
+
+      const baseDelay = parseFloat(document.getElementById('knobDelayTime').value) / 1000;
+      delayLeft.delayTime.setValueAtTime(baseDelay, audioCtx.currentTime);
+      delayRight.delayTime.setValueAtTime(baseDelay * 1.33, audioCtx.currentTime);
+
+      const initialFeedback = Math.min(0.88, padY * 0.82);
+      delayFeedbackLeft.gain.setValueAtTime(initialFeedback, audioCtx.currentTime);
+      delayFeedbackRight.gain.setValueAtTime(initialFeedback * 0.95, audioCtx.currentTime);
+      delayWetGain.gain.setValueAtTime(padY * 0.85, audioCtx.currentTime);
+      delayDryGain.gain.setValueAtTime(1.0 - (padY * 0.35), audioCtx.currentTime);
+
+      // Delay routing
+      voiceSumNode.connect(delayDryGain);
+      delayDryGain.connect(masterGain);
+
+      voiceSumNode.connect(delayLeft);
+      delayLeft.connect(delayDampFilter);
+      delayDampFilter.connect(delayFeedbackLeft);
+      delayFeedbackLeft.connect(delayRight);
+
+      delayRight.connect(delayFeedbackRight);
+      delayFeedbackRight.connect(delayLeft);
+
+      // Stereo merger
+      const merger = audioCtx.createChannelMerger(2);
+      delayLeft.connect(merger, 0, 0);
+      delayRight.connect(merger, 0, 1);
+      merger.connect(delayWetGain);
+      delayWetGain.connect(masterGain);
+
+      // Start Oscillators
+      oscPrimary.start();
+      oscSub.start();
+      vibratoLfo.start();
+
+      updateFormantFrequencies(padX, 0.05);
+
+      isAudioStarted = true;
+      document.getElementById('unmuteOverlay').classList.add('hidden');
+      document.getElementById('audioStateText').textContent = 'AUDIO: ONLINE (64-BIT)';
+      document.getElementById('audioStateText').classList.replace('text-amber-500', 'text-emerald-400');
+    }
+
+    function getInterpolatedFormants(normX) {
+      const segments = vowelTable.length - 1;
+      const pos = Math.max(0, Math.min(normX, 0.9999)) * segments;
+      const index = Math.floor(pos);
+      const frac = pos - index;
+
+      const v1 = vowelTable[index];
+      const v2 = vowelTable[index + 1];
+
+      return {
+        name: frac < 0.5 ? v1.name : v2.name,
+        f1: v1.f1 + (v2.f1 - v1.f1) * frac,
+        f2: v1.f2 + (v2.f2 - v1.f2) * frac,
+        f3: v1.f3 + (v2.f3 - v1.f3) * frac,
+        q1: v1.q1 + (v2.q1 - v1.q1) * frac,
+        q2: v1.q2 + (v2.q2 - v1.q2) * frac,
+        q3: v1.q3 + (v2.q3 - v1.q3) * frac
+      };
+    }
+
+    function updateFormantFrequencies(normX, rampTime = 0.04) {
+      if (!audioCtx) return;
+      const f = getInterpolatedFormants(normX);
+      const now = audioCtx.currentTime;
+
+      if (formants[0]) {
+        formants[0].frequency.setTargetAtTime(f.f1, now, rampTime);
+        formants[0].Q.setTargetAtTime(f.q1, now, rampTime);
+      }
+      if (formants[1]) {
+        formants[1].frequency.setTargetAtTime(f.f2, now, rampTime);
+        formants[1].Q.setTargetAtTime(f.q2, now, rampTime);
+      }
+      if (formants[2]) {
+        formants[2].frequency.setTargetAtTime(f.f3, now, rampTime);
+        formants[2].Q.setTargetAtTime(f.q3, now, rampTime);
+      }
+
+      document.getElementById('vowelDisplay').textContent = `FORMANT: ${f.name}`;
+    }
+
+    function updateDelayParameters(normY, rampTime = 0.05) {
+      if (!audioCtx || !delayWetGain || !delayDryGain || !delayFeedbackLeft || !delayFeedbackRight) return;
+      const now = audioCtx.currentTime;
+      delayWetGain.gain.setTargetAtTime(normY * 0.85, now, rampTime);
+      delayDryGain.gain.setTargetAtTime(1.0 - (normY * 0.35), now, rampTime);
+
+      const feedbackVal = Math.min(0.88, normY * 0.82);
+      delayFeedbackLeft.gain.setTargetAtTime(feedbackVal, now, rampTime);
+      delayFeedbackRight.gain.setTargetAtTime(feedbackVal * 0.95, now, rampTime);
+    }
+
+    function midiToFreq(note) {
+      return 440 * Math.pow(2, (note - 69) / 12);
+    }
+
+    function applyActiveNote(midiNote, isLegato = false) {
+      activeMidiNote = midiNote;
+      targetFrequency = midiToFreq(midiNote);
+      isNotePressed = true;
+
+      const now = audioCtx.currentTime;
+      const glideSec = isLegato ? Math.max(0.005, glideTimeMs / 1000) : Math.max(0.003, (glideTimeMs * 0.5) / 1000);
+
+      // Portamento pitch interpolation
+      oscPrimary.frequency.cancelScheduledValues(now);
+      oscPrimary.frequency.setTargetAtTime(targetFrequency, now, glideSec);
+
+      oscSub.frequency.cancelScheduledValues(now);
+      oscSub.frequency.setTargetAtTime(targetFrequency * 0.5, now, glideSec);
+
+      // Adjust vibrato modulation depth proportional to frequency
+      const depthHz = targetFrequency * (Math.pow(2, vibratoDepthCents / 1200) - 1);
+      vibratoGain.gain.setTargetAtTime(depthHz, now, 0.05);
+
+      // Open vocal gain envelope smoothly (without re-trigger dip on legato)
+      voiceGain.gain.cancelScheduledValues(now);
+      voiceGain.gain.setTargetAtTime(0.45, now, 0.025);
+
+      const noteNames = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+      const noteName = noteNames[midiNote % 12] + Math.floor(midiNote / 12 - 1);
+      document.getElementById('currentNoteDisplay').textContent = `NOTE: ${noteName} (${Math.round(targetFrequency)} Hz)`;
+    }
+
+    function noteOn(midiNote) {
+      initAudio();
+      const wasPlaying = isNotePressed && activeNotesStack.length > 0;
+      const existingIdx = activeNotesStack.indexOf(midiNote);
+      if (existingIdx !== -1) {
+        activeNotesStack.splice(existingIdx, 1);
+      }
+      activeNotesStack.push(midiNote);
+      highlightKey(midiNote, true);
+      applyActiveNote(midiNote, wasPlaying);
+    }
+
+    function noteOff(midiNote) {
+      highlightKey(midiNote, false);
+      const idx = activeNotesStack.indexOf(midiNote);
+      if (idx !== -1) {
+        activeNotesStack.splice(idx, 1);
+      }
+
+      if (activeNotesStack.length > 0) {
+        // Last-Note Priority: Legato glide back to the most recent held note
+        const fallbackNote = activeNotesStack[activeNotesStack.length - 1];
+        if (activeMidiNote !== fallbackNote && audioCtx) {
+          applyActiveNote(fallbackNote, true);
+        }
+      } else {
+        isNotePressed = false;
+        activeMidiNote = null;
+        if (audioCtx && voiceGain) {
+          const now = audioCtx.currentTime;
+          voiceGain.gain.cancelScheduledValues(now);
+          voiceGain.gain.setTargetAtTime(0.0001, now, 0.12);
+        }
+        document.getElementById('currentNoteDisplay').textContent = `NOTE: --`;
+      }
+    }
+
+    const canvas = document.getElementById('monkCanvas');
+    const ctx = canvas.getContext('2d');
+    let monkBlink = 0;
+    let eyebrowOffset = 0;
+    let handWiggle = 0;
+
+    function renderMonk(time) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const centerX = canvas.width / 2;
+      const baseY = canvas.height - 20;
+
+      // Vibrato / note jitter animation
+      const isSinging = isNotePressed;
+      const vibFreq = vibratoRate;
+      const headBob = isSinging ? Math.sin(time * 0.008 * vibFreq) * 4 : Math.sin(time * 0.002) * 1.5;
+      const mouthOpenAmount = isSinging ? (0.35 + (padX * 0.65)) : 0.05;
+      handWiggle = isSinging ? Math.sin(time * 0.005) * 8 : 0;
+
+      // Eyebrow pitch reaction
+      const pitchRatio = (targetFrequency - 130) / 400; // normalize approx
+      eyebrowOffset = Math.max(-5, Math.min(10, pitchRatio * 8));
+
+      // Golden Halo Glow behind monk
+      const haloGradient = ctx.createRadialGradient(centerX, 110 + headBob, 10, centerX, 110 + headBob, 110);
+      haloGradient.addColorStop(0, 'rgba(245, 158, 11, 0.45)');
+      haloGradient.addColorStop(0.5, 'rgba(217, 119, 6, 0.15)');
+      haloGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = haloGradient;
+      ctx.beginPath();
+      ctx.arc(centerX, 110 + headBob, 110, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Monk Robe / Torso
+      ctx.fillStyle = '#b45309'; // saffron amber robe
+      ctx.beginPath();
+      ctx.moveTo(centerX - 95, baseY);
+      ctx.quadraticCurveTo(centerX - 75, 130 + headBob, centerX - 40, 115 + headBob);
+      ctx.lineTo(centerX + 40, 115 + headBob);
+      ctx.quadraticCurveTo(centerX + 75, 130 + headBob, centerX + 95, baseY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Robe Inner Fold (dark red / maroon sash)
+      ctx.fillStyle = '#7c2d12';
+      ctx.beginPath();
+      ctx.moveTo(centerX - 35, 120 + headBob);
+      ctx.lineTo(centerX + 30, baseY);
+      ctx.lineTo(centerX - 10, baseY);
+      ctx.lineTo(centerX - 42, 135 + headBob);
+      ctx.closePath();
+      ctx.fill();
+
+      // Monk Head / Face (Warm stylized skin)
+      ctx.save();
+      ctx.translate(centerX, 90 + headBob);
+
+      // Bald Monk Head
+      ctx.fillStyle = '#fed7aa';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 42, 52, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Monk Ears
+      ctx.fillStyle = '#fdba74';
+      ctx.beginPath();
+      ctx.ellipse(-42, 4, 9, 16, -0.15, 0, Math.PI * 2);
+      ctx.ellipse(42, 4, 9, 16, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cheeks blush
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.15)';
+      ctx.beginPath();
+      ctx.arc(-22, 12, 10, 0, Math.PI * 2);
+      ctx.arc(22, 12, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Eyes (expressive squinting during high pitches / chants)
+      ctx.fillStyle = '#451a03';
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#451a03';
+
+      if (isSinging) {
+        // Serene chanting eyes (curved arcs)
+        ctx.beginPath();
+        ctx.arc(-18, -4, 9, 0.2 + (padX * 0.2), Math.PI - 0.2, false);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(18, -4, 9, 0.2 + (padX * 0.2), Math.PI - 0.2, false);
+        ctx.stroke();
+      } else {
+        // Open gentle eyes
+        ctx.beginPath();
+        ctx.ellipse(-18, -2, 4, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(18, -2, 4, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Eyebrows (tilt with pitch)
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-30, -18 - eyebrowOffset);
+      ctx.quadraticCurveTo(-18, -22 - eyebrowOffset, -8, -17 - (eyebrowOffset * 0.5));
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(8, -17 - (eyebrowOffset * 0.5));
+      ctx.quadraticCurveTo(18, -22 - eyebrowOffset, 30, -18 - eyebrowOffset);
+      ctx.stroke();
+
+      // Nose
+      ctx.strokeStyle = '#ea580c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(3, 8);
+      ctx.lineTo(-4, 11);
+      ctx.stroke();
+
+      // Animated Dynamic Vowel Mouth
+      // Ooh: small circle | Aah: big vertical oval | Eeh: wide slit
+      ctx.fillStyle = '#450a0a';
+      ctx.beginPath();
+      
+      let mouthW = 10 + (padX * 22);
+      let mouthH = isSinging ? (8 + mouthOpenAmount * 22) : 3;
+      
+      if (!isSinging) {
+        // Gentle resting smile
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 18, 9, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+      } else {
+        // Open singing vowel mouth
+        ctx.ellipse(0, 22, mouthW * 0.6, mouthH, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // White teeth & red tongue inside mouth
+        ctx.save();
+        ctx.clip();
+        // Upper teeth
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-15, 22 - mouthH, 30, mouthH * 0.4);
+        // Throat depth & tongue
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.ellipse(0, 22 + mouthH * 0.6, mouthW * 0.4, mouthH * 0.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // Praying Hands in foreground
+      ctx.fillStyle = '#fed7aa';
+      ctx.strokeStyle = '#ea580c';
+      ctx.lineWidth = 1.5;
+
+      // Left & Right hands meeting in prayer with gentle vibration
+      ctx.beginPath();
+      ctx.moveTo(centerX - 16 + handWiggle, baseY - 35);
+      ctx.lineTo(centerX - 3, baseY - 70);
+      ctx.quadraticCurveTo(centerX, baseY - 75, centerX + 3, baseY - 70);
+      ctx.lineTo(centerX + 16 - handWiggle, baseY - 35);
+      ctx.quadraticCurveTo(centerX, baseY - 45, centerX - 16 + handWiggle, baseY - 35);
+      ctx.fill();
+      ctx.stroke();
+
+      requestAnimationFrame(renderMonk);
+    }
+    requestAnimationFrame(renderMonk);
+
+    const xyPad = document.getElementById('xyPad');
+    const xyCursor = document.getElementById('xyCursor');
+    const xyReadout = document.getElementById('xyReadout');
+    let isDraggingPad = false;
+
+    function handlePadMove(clientX, clientY) {
+      const rect = xyPad.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+
+      padX = x;
+      padY = 1.0 - y; // top is max delay, bottom is dry
+
+      xyCursor.style.left = `${padX * 100}%`;
+      xyCursor.style.top = `${y * 100}%`;
+      xyReadout.textContent = `X: ${padX.toFixed(2)} | Y: ${padY.toFixed(2)}`;
+
+      // Update Formants
+      updateFormantFrequencies(padX, 0.04);
+
+      // Update Delay Wet, Dry & Stereo Feedback
+      updateDelayParameters(padY, 0.05);
+    }
+
+    xyPad.addEventListener('pointerdown', (e) => {
+      initAudio();
+      isDraggingPad = true;
+      xyPad.setPointerCapture(e.pointerId);
+      handlePadMove(e.clientX, e.clientY);
+    });
+
+    xyPad.addEventListener('pointermove', (e) => {
+      if (isDraggingPad) {
+        handlePadMove(e.clientX, e.clientY);
+      }
+    });
+
+    xyPad.addEventListener('pointerup', (e) => {
+      isDraggingPad = false;
+      try { xyPad.releasePointerCapture(e.pointerId); } catch(err){}
+    });
+
+    // Initialize cursor default position
+    xyCursor.style.left = `${padX * 100}%`;
+    xyCursor.style.top = `${(1.0 - padY) * 100}%`;
+
+    const keyboardEl = document.getElementById('keyboard');
+    const startNote = 48; // C3
+    const numKeys = 25;   // 2 full octaves (C3 to C5)
+
+    const keyElementsMap = new Map();
+
+    const whiteNotesPattern = [0, 2, 4, 5, 7, 9, 11];
+    function isBlackKey(noteNumber) {
+      const pitchClass = noteNumber % 12;
+      return !whiteNotesPattern.includes(pitchClass);
+    }
+
+    // Build keys layout
+    let whiteKeyIndex = 0;
+    for (let i = 0; i < numKeys; i++) {
+      const midi = startNote + i;
+      const isBlack = isBlackKey(midi);
+
+      const key = document.createElement('div');
+      key.dataset.midi = midi;
+
+      if (!isBlack) {
+        key.className = 'key-white relative flex-1 h-full rounded-b-md border border-stone-400/30 cursor-pointer transition';
+        whiteKeyIndex++;
+      } else {
+        key.className = 'key-black absolute w-7 sm:w-9 h-3/5 rounded-b-md z-10 cursor-pointer transition';
+        // Position black key over the previous white key border
+        const offsetPercent = (whiteKeyIndex - 0.38) * (100 / 15); // 15 white keys in 2 octaves + 1
+        key.style.left = `${offsetPercent}%`;
+      }
+
+      keyElementsMap.set(midi, key);
+      keyboardEl.appendChild(key);
+    }
+
+    function highlightKey(midiNote, isActive) {
+      const el = keyElementsMap.get(midiNote);
+      if (el) {
+        if (isActive) el.classList.add('active');
+        else el.classList.remove('active');
+      }
+    }
+
+    // Interactive pointer drag over keyboard
+    let isMouseDownOnKeys = false;
+    let currentKeyHovered = null;
+
+    function getKeyFromEvent(e) {
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      if (el && el.dataset && el.dataset.midi) {
+        return parseInt(el.dataset.midi, 10);
+      }
+      return null;
+    }
+
+    keyboardEl.addEventListener('pointerdown', (e) => {
+      initAudio();
+      isMouseDownOnKeys = true;
+      const midi = getKeyFromEvent(e);
+      if (midi !== null) {
+        currentKeyHovered = midi;
+        noteOn(midi);
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isMouseDownOnKeys) return;
+      const midi = getKeyFromEvent(e);
+      if (midi !== null && midi !== currentKeyHovered) {
+        if (currentKeyHovered !== null) noteOff(currentKeyHovered);
+        currentKeyHovered = midi;
+        noteOn(midi);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (isMouseDownOnKeys && currentKeyHovered !== null) {
+        noteOff(currentKeyHovered);
+        currentKeyHovered = null;
+      }
+      isMouseDownOnKeys = false;
+    });
+
+    const computerKeyMap = {
+      'KeyA': 48, // C3
+      'KeyW': 49, // C#3
+      'KeyS': 50, // D3
+      'KeyE': 51, // D#3
+      'KeyD': 52, // E3
+      'KeyF': 53, // F3
+      'KeyT': 54, // F#3
+      'KeyG': 55, // G3
+      'KeyY': 56, // G#3
+      'KeyZ': 56, // G#3 (QWERTZ)
+      'KeyH': 57, // A3
+      'KeyU': 58, // A#3
+      'KeyJ': 59, // B3
+      'KeyK': 60, // C4
+      'KeyO': 61, // C#4
+      'KeyL': 62, // D4
+      'KeyP': 63, // D#4
+      'Semicolon': 64 // E4
+    };
+
+    const pressedComputerKeys = new Set();
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || !(e.code in computerKeyMap)) return;
+      pressedComputerKeys.add(e.code);
+      const midi = computerKeyMap[e.code];
+      noteOn(midi);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code in computerKeyMap) {
+        pressedComputerKeys.delete(e.code);
+        const midi = computerKeyMap[e.code];
+        noteOff(midi);
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      for (const code of pressedComputerKeys) {
+        noteOff(computerKeyMap[code]);
+      }
+      pressedComputerKeys.clear();
+      if (currentKeyHovered !== null) {
+        noteOff(currentKeyHovered);
+        currentKeyHovered = null;
+      }
+      isMouseDownOnKeys = false;
+    });
+
+    document.getElementById('unmuteOverlay').addEventListener('click', initAudio);
+
+    // Initialize Rotary Knobs (Pointer drag, Scroll wheel, Double-click reset, Keyboard)
+    function initRotaryKnobs() {
+      const knobs = document.querySelectorAll('.rotary-knob');
+      knobs.forEach((knob) => {
+        const min = parseFloat(knob.dataset.min);
+        const max = parseFloat(knob.dataset.max);
+        const step = parseFloat(knob.dataset.step || '1');
+        const defaultVal = parseFloat(knob.dataset.default ?? knob.dataset.value);
+        const rotor = knob.querySelector('.knob-rotor');
+        const decimals = (step.toString().split('.')[1] || '').length;
+
+        function setKnobValue(rawVal, emitEvent = false) {
+          const clamped = Math.max(min, Math.min(max, rawVal));
+          const stepped = Math.round((clamped - min) / step) * step + min;
+          const finalVal = parseFloat(Math.max(min, Math.min(max, stepped)).toFixed(decimals));
+          const pct = (finalVal - min) / (max - min);
+
+          knob.dataset.value = finalVal;
+          knob.style.setProperty('--knob-pct', pct.toFixed(4));
+          if (rotor) {
+            const angle = -135 + pct * 270;
+            rotor.style.transform = `rotate(${angle.toFixed(1)}deg)`;
+          }
+          knob.setAttribute('aria-valuemin', min);
+          knob.setAttribute('aria-valuemax', max);
+          knob.setAttribute('aria-valuenow', finalVal);
+
+          if (emitEvent) {
+            knob.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        }
+
+        Object.defineProperty(knob, 'value', {
+          get() {
+            return knob.dataset.value;
+          },
+          set(v) {
+            setKnobValue(parseFloat(v), false);
+          }
+        });
+
+        // Initial render
+        setKnobValue(parseFloat(knob.dataset.value), false);
+
+        let isDragging = false;
+        let lastY = 0;
+        let lastX = 0;
+        let accumVal = parseFloat(knob.dataset.value);
+
+        knob.addEventListener('pointerdown', (e) => {
+          initAudio();
+          isDragging = true;
+          lastY = e.clientY;
+          lastX = e.clientX;
+          accumVal = parseFloat(knob.dataset.value);
+          knob.setPointerCapture(e.pointerId);
+          knob.focus();
+          e.preventDefault();
+        });
+
+        knob.addEventListener('pointermove', (e) => {
+          if (!isDragging) return;
+          const dy = lastY - e.clientY;
+          const dx = e.clientX - lastX;
+          lastY = e.clientY;
+          lastX = e.clientX;
+
+          const sensitivity = e.shiftKey ? 500 : 140; // Shift for fine tuning
+          const deltaNorm = (dy + dx * 0.35) / sensitivity;
+          accumVal = Math.max(min, Math.min(max, accumVal + deltaNorm * (max - min)));
+          setKnobValue(accumVal, true);
+        });
+
+        const endDrag = (e) => {
+          if (!isDragging) return;
+          isDragging = false;
+          try { knob.releasePointerCapture(e.pointerId); } catch (err) {}
+        };
+        knob.addEventListener('pointerup', endDrag);
+        knob.addEventListener('pointercancel', endDrag);
+
+        // Double-click resets to default value
+        knob.addEventListener('dblclick', () => {
+          setKnobValue(defaultVal, true);
+        });
+
+        // Mouse wheel adjustment
+        knob.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          initAudio();
+          const dir = e.deltaY < 0 ? 1 : -1;
+          const mult = e.shiftKey ? 1 : Math.max(1, Math.round(((max - min) / step) * 0.03));
+          const next = parseFloat(knob.dataset.value) + dir * step * mult;
+          setKnobValue(next, true);
+        }, { passive: false });
+
+        // Keyboard arrow keys support
+        knob.addEventListener('keydown', (e) => {
+          if (['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(e.key)) {
+            e.preventDefault();
+            const dir = (e.key === 'ArrowUp' || e.key === 'ArrowRight') ? 1 : -1;
+            const next = parseFloat(knob.dataset.value) + dir * step;
+            setKnobValue(next, true);
+          }
+        });
+      });
+    }
+
+    initRotaryKnobs();
+
+    // Portamento Glide
+    const knobGlide = document.getElementById('knobGlide');
+    knobGlide.addEventListener('input', (e) => {
+      glideTimeMs = parseFloat(e.target.value);
+      document.getElementById('textGlide').textContent = `${glideTimeMs} ms`;
+      document.getElementById('valGlide').textContent = `${glideTimeMs}ms`;
+    });
+
+    // Vibrato Rate
+    const knobVibRate = document.getElementById('knobVibRate');
+    knobVibRate.addEventListener('input', (e) => {
+      vibratoRate = parseFloat(e.target.value);
+      document.getElementById('textVibRate').textContent = `${vibratoRate.toFixed(1)} Hz`;
+      if (audioCtx && vibratoLfo) {
+        vibratoLfo.frequency.setTargetAtTime(vibratoRate, audioCtx.currentTime, 0.05);
+      }
+      document.getElementById('valVib').textContent = `${vibratoRate.toFixed(1)}Hz / ${vibratoDepthCents}c`;
+    });
+
+    // Vibrato Depth
+    const knobVibDepth = document.getElementById('knobVibDepth');
+    knobVibDepth.addEventListener('input', (e) => {
+      vibratoDepthCents = parseFloat(e.target.value);
+      document.getElementById('textVibDepth').textContent = `${vibratoDepthCents} Cents`;
+      if (audioCtx && vibratoGain) {
+        const depthHz = targetFrequency * (Math.pow(2, vibratoDepthCents / 1200) - 1);
+        vibratoGain.gain.setTargetAtTime(depthHz, audioCtx.currentTime, 0.05);
+      }
+      document.getElementById('valVib').textContent = `${vibratoRate.toFixed(1)}Hz / ${vibratoDepthCents}c`;
+    });
+
+    // Delay Time
+    const knobDelayTime = document.getElementById('knobDelayTime');
+    knobDelayTime.addEventListener('input', (e) => {
+      const ms = parseFloat(e.target.value);
+      document.getElementById('textDelayTime').textContent = `${ms} ms`;
+      if (audioCtx && delayLeft && delayRight) {
+        const sec = ms / 1000;
+        delayLeft.delayTime.setTargetAtTime(sec, audioCtx.currentTime, 0.05);
+        delayRight.delayTime.setTargetAtTime(sec * 1.33, audioCtx.currentTime, 0.05);
+      }
+    });
+
+    // Throat Sub
+    const knobSub = document.getElementById('knobSub');
+    knobSub.addEventListener('input', (e) => {
+      throatSubLevel = parseFloat(e.target.value);
+      document.getElementById('textSub').textContent = `${Math.round(throatSubLevel * 100)}%`;
+      if (audioCtx && subGain) {
+        subGain.gain.setTargetAtTime(throatSubLevel, audioCtx.currentTime, 0.05);
+      }
+    });
+
+    // Master Volume
+    const knobMaster = document.getElementById('knobMaster');
+    knobMaster.addEventListener('input', (e) => {
+      masterVolumeLevel = parseFloat(e.target.value);
+      document.getElementById('textMaster').textContent = `${Math.round(masterVolumeLevel * 100)}%`;
+      if (audioCtx && masterGain) {
+        masterGain.gain.setTargetAtTime(masterVolumeLevel, audioCtx.currentTime, 0.05);
+      }
+    });
+
+    const presets = {
+      classic: {
+        glide: 45, vibRate: 5.5, vibDepth: 25, delayTime: 340, sub: 0.35, padX: 0.25, padY: 0.45
+      },
+      deepThroat: {
+        glide: 90, vibRate: 3.8, vibDepth: 15, delayTime: 420, sub: 0.85, padX: 0.05, padY: 0.35
+      },
+      ethereal: {
+        glide: 70, vibRate: 6.2, vibDepth: 35, delayTime: 650, sub: 0.20, padX: 0.50, padY: 0.80
+      },
+      psyMonk: {
+        glide: 20, vibRate: 7.8, vibDepth: 45, delayTime: 220, sub: 0.50, padX: 0.85, padY: 0.65
+      },
+      nasalLead: {
+        glide: 10, vibRate: 5.0, vibDepth: 20, delayTime: 180, sub: 0.10, padX: 0.95, padY: 0.20
+      }
+    };
+
+    document.getElementById('presetSelect').addEventListener('change', (e) => {
+      const p = presets[e.target.value];
+      if (!p) return;
+
+      knobGlide.value = p.glide;
+      knobGlide.dispatchEvent(new Event('input'));
+
+      knobVibRate.value = p.vibRate;
+      knobVibRate.dispatchEvent(new Event('input'));
+
+      knobVibDepth.value = p.vibDepth;
+      knobVibDepth.dispatchEvent(new Event('input'));
+
+      knobDelayTime.value = p.delayTime;
+      knobDelayTime.dispatchEvent(new Event('input'));
+
+      knobSub.value = p.sub;
+      knobSub.dispatchEvent(new Event('input'));
+
+      padX = p.padX;
+      padY = p.padY;
+      xyCursor.style.left = `${padX * 100}%`;
+      xyCursor.style.top = `${(1.0 - padY) * 100}%`;
+      xyReadout.textContent = `X: ${padX.toFixed(2)} | Y: ${padY.toFixed(2)}`;
+      updateFormantFrequencies(padX, 0.05);
+      updateDelayParameters(padY, 0.05);
+    });
+
+    const midiBtn = document.getElementById('midiBtn');
+    const midiLed = document.getElementById('midiLed');
+
+    function onMIDISuccess(midiAccess) {
+      midiLed.classList.replace('bg-stone-600', 'bg-emerald-500');
+      midiBtn.classList.add('border-emerald-500');
+
+      for (let input of midiAccess.inputs.values()) {
+        input.onmidimessage = handleMIDIMessage;
+      }
+
+      midiAccess.onstatechange = (e) => {
+        if (e.port.type === 'input') {
+          if (e.port.state === 'connected') {
+            e.port.onmidimessage = handleMIDIMessage;
+          }
+        }
+      };
+    }
+
+    function onMIDIFailure() {
+      midiLed.classList.replace('bg-stone-600', 'bg-rose-500');
+    }
+
+    function handleMIDIMessage(event) {
+      const [status, data1, data2] = event.data;
+      const command = status >> 4;
+      
+      if (command === 9 && data2 > 0) {
+        // Note On
+        noteOn(data1);
+      } else if (command === 8 || (command === 9 && data2 === 0)) {
+        // Note Off
+        noteOff(data1);
+      } else if (command === 14) {
+        // Pitch Bend (14-bit: data1 = LSB, data2 = MSB)
+        const bend = ((data2 << 7) | data1) - 8192;
+        const semitones = (bend / 8192) * 2;
+        if (audioCtx && activeMidiNote !== null) {
+          const bendFreq = midiToFreq(activeMidiNote + semitones);
+          oscPrimary.frequency.setTargetAtTime(bendFreq, audioCtx.currentTime, 0.01);
+          oscSub.frequency.setTargetAtTime(bendFreq * 0.5, audioCtx.currentTime, 0.01);
+        }
+      } else if (command === 11 && data1 === 1) {
+        // Modulation Wheel (CC1) mapped to X Formant morphing
+        padX = data2 / 127;
+        xyCursor.style.left = `${padX * 100}%`;
+        xyReadout.textContent = `X: ${padX.toFixed(2)} | Y: ${padY.toFixed(2)}`;
+        updateFormantFrequencies(padX, 0.03);
+      }
+    }
+
+    midiBtn.addEventListener('click', () => {
+      initAudio();
+      if (navigator.requestMIDIAccess) {
+        navigator.requestMIDIAccess().then(onMIDISuccess, onMIDIFailure);
+      }
+    });
+  </script>
+</body>
+</html>
