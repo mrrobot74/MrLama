@@ -2,6 +2,14 @@
 
 Ein browserbasierter **Web-Audio-Formant-Synthesizer** als Single-File-Web-Applikation – eine Hommage an *Delay Lama* von AudioNerdz.
 
+## Screenshots
+
+### Übersicht (Ruhezustand)
+![MrLama Übersicht](screenshots/mrlama-overview.png)
+
+### Aktiver Gesangsmodus (`Ethereal Echo Temple`, Note C4)
+![MrLama Aktiver Gesangsmodus](screenshots/mrlama-active.png)
+
 ## Features
 
 - **Web Audio Formant-Synthese:** Glottis-Sägezahn-Oszillator kombiniert mit einer zuschaltbaren Sub-Oktave (*Throat Sub*), drei parallelen Bandpass-Formantfiltern für stufenloses Vokal-Morphing (`[U] OOH` bis `[I] EEH`) sowie einem Stereo Ping-Pong Delay mit Tiefpass-Dämpfung im Feedback-Pfad.
